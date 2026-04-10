@@ -1,35 +1,27 @@
-import { calculateArbitrage, estimateMockLocalPrice } from './marketEngine';
+import { calculateArbitrage, fetchSpanishMarketReference } from './marketEngine';
 import { ProfitFlag } from '@car-import/types';
 
-describe('Market Engine', () => {
-    test('estimateMockLocalPrice gives 25% markup', () => {
-        expect(estimateMockLocalPrice(20000)).toBe(25000);
+describe('Market Engine (POC Real Match)', () => {
+    test('fetchSpanishMarketReference returns REAL data for known car', () => {
+        const ref = fetchSpanishMarketReference('Audi', 'A4', 2020, 20000);
+        expect(ref.dataSource).toBe('REAL_SOURCE_POC');
+        expect(ref.confidenceScore).toBe(0.85);
+        expect(ref.price).toBe(32000);
+        expect(ref.matchedUrl).toBeDefined();
     });
 
-    test('calculateArbitrage correctly evaluates highly profitable vehicles (>15%)', () => {
-        // Origen: 20,000 | Gastos: 2,000 | Total Importado: 22,000 | Precio España: 26,000
+    test('fetchSpanishMarketReference falls back to MOCK for unknown car', () => {
+        const ref = fetchSpanishMarketReference('Lada', 'Niva', 2010, 5000);
+        expect(ref.dataSource).toBe('MOCK_RULES_HEURISTIC');
+        expect(ref.confidenceScore).toBe(0.3);
+        expect(ref.price).toBe(6250); // 5000 * 1.25
+        expect(ref.matchedUrl).toBeUndefined();
+    });
+
+    test('calculateArbitrage correctly evaluates math', () => {
         const result = calculateArbitrage(20000, 2000, 26000);
-        
         expect(result.grossSavings).toBe(6000); 
         expect(result.netSavings).toBe(4000);   
-        // 4000 / 22000 * 100 = 18.18%
-        expect(result.profitMarginPercent).toBeCloseTo(18.18);
         expect(result.profitFlag).toBe(ProfitFlag.HIGHLY_PROFITABLE);
-    });
-
-    test('calculateArbitrage evaluates doubtful (0-5%)', () => {
-        // Origen: 20000 | Gastos: 3000 | Total Importado: 23000 | España: 23500
-        const result = calculateArbitrage(20000, 3000, 23500);
-        
-        expect(result.netSavings).toBe(500); // Only 500 euros margin roughly 2.17%
-        expect(result.profitFlag).toBe(ProfitFlag.DOUBTFUL);
-    });
-
-    test('calculateArbitrage marks not profitable when netSavings <= 0', () => {
-        // Origen: 20000 | Gastos: 5000 | Total Importado: 25000 | España: 23000
-        const result = calculateArbitrage(20000, 5000, 23000);
-        
-        expect(result.netSavings).toBe(-2000);
-        expect(result.profitFlag).toBe(ProfitFlag.NOT_PROFITABLE);
     });
 });

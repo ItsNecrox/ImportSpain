@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { PrismaClient } from '@prisma/client';
-import { normalizeListing, calculateImportCost, calculateArbitrage, estimateMockLocalPrice } from '@car-import/rules';
+import { normalizeListing, calculateImportCost, calculateArbitrage, fetchSpanishMarketReference } from '@car-import/rules';
 
 const app = express();
 const prisma = new PrismaClient();
@@ -100,10 +100,9 @@ app.post('/api/estimate', async (req, res) => {
   }
 });
 
-// New Endpoint: Market Reference and Arbitrage simulation
+// Iteration 6: Engine Matching with POC Real or Mock
 app.post('/api/market-reference/estimate', async (req, res) => {
   try {
-    // Escenarios válidos: el coche está importado (tiene estimatedCost) pero no tiene marketMatch
     const unevaluated = await prisma.vehicle.findMany({
       where: { 
         estimatedCost: { not: null },
@@ -114,22 +113,24 @@ app.post('/api/market-reference/estimate', async (req, res) => {
 
     const results = [];
     for (const vehicle of unevaluated) {
-      // 1. Simulación o Consulta pura del mercado español (MOCK para It4)
-      const mockLocalPrice = estimateMockLocalPrice(vehicle.priceOrigin);
+      // 1. Dual Strategy matching (Real POC DB fallback to Mock)
+      const ref = fetchSpanishMarketReference(vehicle.brand, vehicle.model, vehicle.year, vehicle.priceOrigin);
 
-      // 2. Evaluamos el Arbitraje Neto contrastando los módulos
+      // 2. Evaluamos el Arbitraje Neto
       const arbitrage = calculateArbitrage(
           vehicle.priceOrigin,
           vehicle.estimatedCost!, 
-          mockLocalPrice
+          ref.price
       );
 
-      // 3. Persistimos la referenciación
+      // 3. Persistimos referenciación con metadata
       const match = await prisma.marketMatch.create({
           data: {
               vehicleId: vehicle.id,
-              localPrice: mockLocalPrice,
-              dataSource: "MOCK_RULES_ITERATION_4",
+              localPrice: ref.price,
+              dataSource: ref.dataSource,
+              confidenceScore: ref.confidenceScore,
+              matchedUrl: ref.matchedUrl,
               grossSavings: arbitrage.grossSavings,
               netSavings: arbitrage.netSavings,
               profitMarginPercent: arbitrage.profitMarginPercent,

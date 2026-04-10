@@ -69,6 +69,8 @@ model MarketMatch {
   
   localPrice          Float
   dataSource          String
+  confidenceScore     Float     @default(1.0)
+  matchedUrl          String?
   
   grossSavings        Float
   netSavings          Float
