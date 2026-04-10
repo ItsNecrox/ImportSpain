@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { PrismaClient } from '@prisma/client';
-import { normalizeListing } from '@car-import/rules';
+import { normalizeListing, calculateImportCost } from '@car-import/rules';
 
 const app = express();
 const prisma = new PrismaClient();
@@ -37,23 +37,18 @@ app.get('/api/vehicles', async (req, res) => {
 // Execute normalization on existing raw listings
 app.post('/api/normalize', async (req, res) => {
   try {
-    // 1. Fetch raw listings that haven't been normalized yet
     const unnormalized = await prisma.listingRaw.findMany({
       where: { vehicleId: null },
       take: 20
     });
 
     const results = [];
-
-    // 2. Process each listing
     for (const raw of unnormalized) {
       const payload = raw.payload as any;
       if (!payload) continue;
 
-      // 3. Apply normalization rules
       const norm = normalizeListing(payload);
 
-      // 4. Create Vehicle in DB explicitly enforcing separation
       const vehicle = await prisma.vehicle.create({
         data: {
           brand: norm.brand,
@@ -70,15 +65,46 @@ app.post('/api/normalize', async (req, res) => {
         }
       });
 
-      // 5. Link raw payload to canon vehicle
       await prisma.listingRaw.update({
         where: { id: raw.id },
         data: { vehicleId: vehicle.id }
       });
-
       results.push(vehicle);
     }
+    res.json({ success: true, processed: results.length, data: results });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, error: String(error) });
+  }
+});
 
+// Calculate Import Costs for vehicles missing estimates
+app.post('/api/estimate', async (req, res) => {
+  try {
+    const unevaluated = await prisma.vehicle.findMany({
+      where: { estimatedCost: null },
+      take: 20
+    });
+
+    const results = [];
+    for (const vehicle of unevaluated) {
+      // Módulo modular de costes
+      const costs = calculateImportCost(
+          vehicle.priceOrigin, 
+          vehicle.co2Emissions, 
+          vehicle.co2IsMissing
+      );
+
+      // Persistencia
+      const updated = await prisma.vehicle.update({
+        where: { id: vehicle.id },
+        data: {
+          estimatedCost: costs.totalImportCost
+        }
+      });
+      
+      results.push({ id: updated.id, breakdown: costs });
+    }
     res.json({ success: true, processed: results.length, data: results });
   } catch (error) {
     console.error(error);
