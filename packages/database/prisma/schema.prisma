@@ -27,7 +27,6 @@ model ScrapeJob {
   error      String?
 }
 
-// Relación opcional/desacoplada con Vehicle, ListingRaw es puramente Ingesta
 model ListingRaw {
   id         String    @id @default(cuid())
   sourceId   String
@@ -37,7 +36,6 @@ model ListingRaw {
   payload    Json
   scrapedAt  DateTime  @default(now())
   
-  // Opcional, permitiendo N a 1 en caso de duplicados futuros
   vehicleId  String?
 }
 
@@ -58,6 +56,25 @@ model Vehicle {
   co2IsMissing    Boolean   @default(true) 
   
   estimatedCost   Float?
+  marketMatch     MarketMatch?
+  
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+}
+
+model MarketMatch {
+  id                  String    @id @default(cuid())
+  vehicleId           String    @unique
+  vehicle             Vehicle   @relation(fields: [vehicleId], references: [id])
+  
+  localPrice          Float
+  dataSource          String
+  
+  grossSavings        Float
+  netSavings          Float
+  profitMarginPercent Float
+  profitFlag          String
+  
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 }

@@ -17,3 +17,10 @@ export enum Transmission {
   MANUAL = 'MANUAL',
   AUTOMATIC = 'AUTOMATIC'
 }
+
+export enum ProfitFlag {
+    HIGHLY_PROFITABLE = 'HIGHLY_PROFITABLE',
+    PROFITABLE = 'PROFITABLE',
+    DOUBTFUL = 'DOUBTFUL',
+    NOT_PROFITABLE = 'NOT_PROFITABLE'
+}

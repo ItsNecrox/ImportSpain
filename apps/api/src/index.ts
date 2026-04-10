@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { PrismaClient } from '@prisma/client';
-import { normalizeListing, calculateImportCost } from '@car-import/rules';
+import { normalizeListing, calculateImportCost, calculateArbitrage, estimateMockLocalPrice } from '@car-import/rules';
 
 const app = express();
 const prisma = new PrismaClient();
@@ -9,13 +9,11 @@ const prisma = new PrismaClient();
 app.use(cors());
 app.use(express.json());
 
-// List all registered sources
 app.get('/api/sources', async (req, res) => {
   const sources = await prisma.source.findMany();
   res.json(sources);
 });
 
-// List raw listings (Ingestion layer)
 app.get('/api/listings-raw', async (req, res) => {
   const listings = await prisma.listingRaw.findMany({
     orderBy: { scrapedAt: 'desc' },
@@ -25,16 +23,15 @@ app.get('/api/listings-raw', async (req, res) => {
   res.json(listings);
 });
 
-// List normalized vehicles (Canonical layer)
 app.get('/api/vehicles', async (req, res) => {
   const vehicles = await prisma.vehicle.findMany({
+    include: { marketMatch: true },
     orderBy: { createdAt: 'desc' },
     take: 50
   });
   res.json(vehicles);
 });
 
-// Execute normalization on existing raw listings
 app.post('/api/normalize', async (req, res) => {
   try {
     const unnormalized = await prisma.listingRaw.findMany({
@@ -44,10 +41,8 @@ app.post('/api/normalize', async (req, res) => {
 
     const results = [];
     for (const raw of unnormalized) {
-      const payload = raw.payload as any;
-      if (!payload) continue;
-
-      const norm = normalizeListing(payload);
+      if (!raw.payload) continue;
+      const norm = normalizeListing(raw.payload as any);
 
       const vehicle = await prisma.vehicle.create({
         data: {
@@ -73,12 +68,10 @@ app.post('/api/normalize', async (req, res) => {
     }
     res.json({ success: true, processed: results.length, data: results });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ success: false, error: String(error) });
   }
 });
 
-// Calculate Import Costs for vehicles missing estimates
 app.post('/api/estimate', async (req, res) => {
   try {
     const unevaluated = await prisma.vehicle.findMany({
@@ -88,22 +81,62 @@ app.post('/api/estimate', async (req, res) => {
 
     const results = [];
     for (const vehicle of unevaluated) {
-      // Módulo modular de costes
       const costs = calculateImportCost(
           vehicle.priceOrigin, 
           vehicle.co2Emissions, 
           vehicle.co2IsMissing
       );
 
-      // Persistencia
       const updated = await prisma.vehicle.update({
         where: { id: vehicle.id },
-        data: {
-          estimatedCost: costs.totalImportCost
-        }
+        data: { estimatedCost: costs.totalImportCost }
       });
       
       results.push({ id: updated.id, breakdown: costs });
+    }
+    res.json({ success: true, processed: results.length, data: results });
+  } catch (error) {
+    res.status(500).json({ success: false, error: String(error) });
+  }
+});
+
+// New Endpoint: Market Reference and Arbitrage simulation
+app.post('/api/market-reference/estimate', async (req, res) => {
+  try {
+    // Escenarios válidos: el coche está importado (tiene estimatedCost) pero no tiene marketMatch
+    const unevaluated = await prisma.vehicle.findMany({
+      where: { 
+        estimatedCost: { not: null },
+        marketMatch: null
+      },
+      take: 20
+    });
+
+    const results = [];
+    for (const vehicle of unevaluated) {
+      // 1. Simulación o Consulta pura del mercado español (MOCK para It4)
+      const mockLocalPrice = estimateMockLocalPrice(vehicle.priceOrigin);
+
+      // 2. Evaluamos el Arbitraje Neto contrastando los módulos
+      const arbitrage = calculateArbitrage(
+          vehicle.priceOrigin,
+          vehicle.estimatedCost!, 
+          mockLocalPrice
+      );
+
+      // 3. Persistimos la referenciación
+      const match = await prisma.marketMatch.create({
+          data: {
+              vehicleId: vehicle.id,
+              localPrice: mockLocalPrice,
+              dataSource: "MOCK_RULES_ITERATION_4",
+              grossSavings: arbitrage.grossSavings,
+              netSavings: arbitrage.netSavings,
+              profitMarginPercent: arbitrage.profitMarginPercent,
+              profitFlag: arbitrage.profitFlag
+          }
+      });
+      results.push(match);
     }
     res.json({ success: true, processed: results.length, data: results });
   } catch (error) {
