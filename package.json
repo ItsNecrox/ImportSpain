@@ -11,6 +11,7 @@
     "db:push": "npm run db:push --workspace=@car-import/database",
     "db:seed": "npm run db:seed --workspace=@car-import/database",
     "dev:api": "npm run dev --workspace=@car-import/api",
+    "dev:web": "npm run dev --workspace=@car-import/web",
     "start:scraper": "npm run start --workspace=@car-import/scraper",
     "setup": "npm install && npm run db:up && npm run db:push && npm run db:seed"
   }

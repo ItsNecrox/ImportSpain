@@ -1,45 +1,49 @@
-# Car Import Arbitrage Spain
+# Car Import Arbitrage
 
-MVP diseñado para extraer, comparar y calcular rentabilidad de importación de coches.
+App orientada al cálculo de arbitraje y rentabilidad en la importación de coches extranjeros a España.
 
-## Prerrequisitos
-- Node.js > 18
-- Docker y Docker Compose
+## Estructura de Monorepo
+- `apps/api`: Backend Express (Puerto 3001).
+- `apps/scraper`: Crawlers para ingesta de datos.
+- `apps/web`: SPA Dashboard en React + Vite (Puerto 5173).
+- `packages/database`: Prisma + PostgreSQL.
+- `packages/rules`: Reglas de negocio puras (normalización, impuestos, referenciación local).
+- `packages/types`: Tipos compartidos.
 
-## Inicialización
+## Requisitos Previos
+- Docker y Docker Compose (para Postgres y Redis).
+- Node.js LTS.
 
-1. Instalar dependencias del monorepo:
-   ```bash
-   npm install
-   ```
+## Secuencia de Arranque (Local)
 
-2. Levantar la base de datos PostgreSQL y Redis:
+1. **Levantar Bases de Datos:**
    ```bash
    npm run db:up
    ```
-
-3. (Opcional) Configurar la URL de conexión en tu entorno de terminal:
+   
+2. **Inicializar Entorno (Instala dependencias y sincroniza Prisma):**
    ```bash
-   # Powershell (por defecto en docker-compose):
-   $env:DATABASE_URL="postgresql://admin:password@localhost:5432/car_import_db?schema=public"
+   npm run setup
    ```
+   *(Nota: Asegúrate de tener `.env` configurado en `packages/database`)*
 
-4. Subir la base de datos y sembrarla con los portales de origen:
+3. **Ejecutar Servicios:**
+   Abre dos terminales desde la raíz y corre:
    ```bash
-   npm run db:push
-   npm run db:seed
+   npm run dev:api
    ```
+   ```bash
+   npm run dev:web
+   ```
+   
+4. **Abrir Interfaz Visual:**
+   Visita `http://localhost:5173` en tu navegador.
 
-## Ejecución por partes
+## Poblar datos de prueba (Simulación Automática)
+Si acabas de bajar el repo, tu BD está vacía. 
+Para poblarla y que el dashboard (Iteración 5) muestre resultados, debes hacer llamadas POST vacías a los pipelines (por ahora):
+- `POST http://localhost:3001/api/normalize`
+- `POST http://localhost:3001/api/estimate`
+- `POST http://localhost:3001/api/market-reference/estimate`
 
-**El Scraper (Mock Iteración 1):**
-```bash
-npm run start:scraper
-```
-En esta iteración 1, usará `BasicCrawler` de Crawlee para inyectar 2 anuncios emulados y probar la inserción correcta de RawListings ligados a Jobs en la base de datos, sin desgastar la infraestructura ni IPs enfrentándose a firewalls.
-
-**La API Mínima:**
-```bash
-npm run dev:api
-```
-Cargará un servidor Express en `http://localhost:3001` con endpoints `/api/sources`, `/api/scrape-jobs` y `/api/listings-raw` para comprobar los resultados.
+**(El crawler `npm run start:scraper` debe correr antes para generar la ingesta Raw).**

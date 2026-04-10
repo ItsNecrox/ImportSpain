@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 98%;
+    --foreground: 220 10% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 10% 15%;
+    --border: 220 10% 90%;
+    --primary: 220 10% 15%;
+    --primary-foreground: 0 0% 98%;
+  }
+
+  .dark {
+    --background: 220 20% 6%;
+    --foreground: 0 0% 98%;
+    --card: 220 20% 10%;
+    --card-foreground: 0 0% 98%;
+    --border: 220 20% 16%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 220 20% 6%;
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+.profit-flag-high { @apply bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400; }
+.profit-flag-medium { @apply bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-400; }
+.profit-flag-low { @apply bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-400; }
+.profit-flag-negative { @apply bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-400; }
