@@ -1,0 +1,63 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Source {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  country     String
+  isActive    Boolean      @default(true)
+  scrapeJobs  ScrapeJob[]
+  rawListings ListingRaw[]
+}
+
+model ScrapeJob {
+  id         String    @id @default(cuid())
+  sourceId   String
+  source     Source    @relation(fields: [sourceId], references: [id])
+  status     String    // "RUNNING", "COMPLETED", "FAILED"
+  itemsFound Int       @default(0)
+  startedAt  DateTime  @default(now())
+  endedAt    DateTime?
+  error      String?
+}
+
+// Relación opcional/desacoplada con Vehicle, ListingRaw es puramente Ingesta
+model ListingRaw {
+  id         String    @id @default(cuid())
+  sourceId   String
+  source     Source    @relation(fields: [sourceId], references: [id])
+  externalId String?
+  url        String    @unique
+  payload    Json
+  scrapedAt  DateTime  @default(now())
+  
+  // Opcional, permitiendo N a 1 en caso de duplicados futuros
+  vehicleId  String?
+}
+
+model Vehicle {
+  id              String    @id @default(cuid())
+  brand           String
+  model           String
+  version         String?
+  year            Int
+  mileage         Int
+  priceOrigin     Float
+  currency        String    @default("EUR")
+  powerHp         Int?
+  fuelType        String?
+  transmission    String?
+  
+  co2Emissions    Int?
+  co2IsMissing    Boolean   @default(true) 
+  
+  estimatedCost   Float?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
